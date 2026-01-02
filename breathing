@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Breathing App Final Design</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <style>
+        /* === CSS VARIABLES & RESET === */
+        :root {
+            --bg-primary: #050515;
+            --bg-secondary: #1a1a2e;
+            --bg-tertiary: #262640; /* Helleres Grau für Tabs/Input */
+            --text-primary: #ffffff;
+            --text-secondary: #8E8E93;
+            --circle-color: #ffffff;
+            --accent-color: #ffffff;
+            --overlay-bg: rgba(0,0,0,0.7);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* === SCREEN LAYOUT === */
+        .screen-container { flex: 1; position: relative; overflow: hidden; }
+        .screen {
+            position: absolute; inset: 0;
+            display: none; flex-direction: column;
+            overflow-y: auto; padding-bottom: 90px; /* Platz für Nav */
+            opacity: 0; transition: opacity 0.2s ease;
+        }
+        .screen.active { display: flex; opacity: 1; }
+
+        /* === HOME SCREEN === */
+        #home-screen { align-items: center; justify-content: center; }
+        
+        .breathing-circle {
+            width: 260px; height: 260px;
+            border-radius: 50%;
+            background: var(--circle-color);
+            margin-bottom: 50px;
+            box-shadow: 0 0 40px rgba(255,255,255,0.05);
+            transform: scale(1); will-change: transform;
+        }
+
+        .play-btn {
+            background: var(--text-primary); color: #000;
+            border: none; padding: 14px 36px;
+            border-radius: 50px; font-size: 18px; font-weight: 600;
+            display: flex; align-items: center; gap: 8px;
+            cursor: pointer; margin-bottom: 25px;
+            transition: transform 0.1s;
+        }
+        .play-btn:active { transform: scale(0.96); }
+
+        .chips-row { display: flex; gap: 10px; margin-bottom: 20px; }
+        .chip {
+            padding: 8px 20px; border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.3);
+            background: transparent; color: var(--text-primary);
+            font-size: 14px; cursor: pointer;
+        }
+        .chip:hover { background: rgba(255,255,255,0.1); }
+
+        .timer-display { text-align: center; opacity: 0; transition: opacity 0.3s; }
+        .timer-display.visible { opacity: 1; }
+        .timer-display h2 { font-size: 36px; font-weight: 500; letter-spacing: 1px; }
+        .timer-display p { color: var(--text-secondary); font-size: 14px; margin-top: 4px; }
+
+        /* === MODALS (Das Design aus den Screenshots) === */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: var(--overlay-bg);
+            z-index: 2000;
+            display: none; align-items: flex-end; justify-content: center;
+            backdrop-filter: blur(2px);
+        }
+        .modal-overlay.open { display: flex; animation: slideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        .modal-card {
+            background: #141424; /* Etwas heller als Hintergrund für Kontrast */
+            width: 96%; max-width: 450px;
+            border-radius: 24px 24px 0 0;
+            padding: 24px;
+            padding-bottom: max(30px, env(safe-area-inset-bottom)); /* Fix für abgeschnittenen Cancel Button */
+            display: flex; flex-direction: column; align-items: center;
+            box-shadow: 0 -10px 40px rgba(0,0,0,0.5);
+            margin-bottom: 0; 
+        }
+
+        .modal-handle {
+            width: 40px; height: 4px; background: #333;
+            border-radius: 2px; margin-bottom: 20px;
+        }
+
+        .modal-title { font-size: 20px; font-weight: 600; margin-bottom: 25px; text-align: center; }
+
+        /* TABS für Pace Modal (-:- icon style) */
+        .pace-tabs {
+            display: flex; gap: 10px; margin-bottom: 30px;
+            background: #0a0a16; padding: 4px; border-radius: 50px;
+        }
+        .tab-btn {
+            padding: 8px 24px; border-radius: 40px; border: none;
+            background: transparent; color: #666; font-weight: 600; cursor: pointer;
+            font-size: 14px;
+        }
+        .tab-btn.active { background: #fff; color: #000; }
+
+        /* WHEEL PICKER SIMULATION */
+        .pickers-wrapper {
+            display: flex; justify-content: center; gap: 20px;
+            width: 100%; margin-bottom: 10px;
+            height: 180px; position: relative;
+        }
+        /* Fade Effekt oben und unten */
+        .pickers-wrapper::before, .pickers-wrapper::after {
+            content: ''; position: absolute; left: 0; right: 0; height: 60px;
+            z-index: 2; pointer-events: none;
+        }
+        .pickers-wrapper::before { top: 0; background: linear-gradient(to bottom, #141424, transparent); }
+        .pickers-wrapper::after { bottom: 0; background: linear-gradient(to top, #141424, transparent); }
+        
+        /* Highlight Balken in der Mitte */
+        .picker-highlight {
+            position: absolute; top: 50%; left: 10px; right: 10px; height: 50px;
+            transform: translateY(-50%);
+            background: rgba(255,255,255,0.08); border-radius: 8px;
+            z-index: 0; pointer-events: none;
+        }
+
+        .wheel-col {
+            width: 60px; height: 100%;
+            overflow-y: scroll;
+            scroll-snap-type: y mandatory;
+            scrollbar-width: none; /* Firefox */
+            padding: 65px 0; /* Padding damit erstes/letztes Element in Mitte stehen kann */
+            z-index: 1;
+            text-align: center;
+        }
+        .wheel-col::-webkit-scrollbar { display: none; } /* Chrome/Safari */
+
+        .wheel-item {
+            height: 50px; display: flex; align-items: center; justify-content: center;
+            font-size: 22px; color: #555; scroll-snap-align: center;
+            cursor: pointer; transition: color 0.2s, font-size 0.2s;
+        }
+        .wheel-item.selected { color: #fff; font-size: 28px; font-weight: 600; }
+
+        .modal-instruction { color: #666; font-size: 13px; margin: 15px 0 25px 0; text-align: center; }
+
+        .save-btn {
+            width: 100%; padding: 16px; background: #fff; color: #000;
+            border: none; border-radius: 14px; font-weight: 700; font-size: 16px;
+            cursor: pointer; margin-bottom: 10px;
+        }
+        .cancel-btn {
+            background: transparent; color: #fff; border: none;
+            padding: 10px; font-size: 16px; cursor: pointer;
+        }
+
+        /* --- CHAT & USER UI --- */
+        .header { padding: 50px 20px 20px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.05); }
+        .msg-list { flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        .msg { max-width: 80%; padding: 14px 18px; border-radius: 18px; font-size: 15px; line-height: 1.4; }
+        .msg.ai { background: var(--bg-secondary); align-self: flex-start; border-top-left-radius: 4px; }
+        .msg.user { background: #2A2A3E; align-self: flex-end; border-top-right-radius: 4px; }
+        
+        .chat-input-area {
+            padding: 15px; background: var(--bg-primary); border-top: 1px solid rgba(255,255,255,0.1);
+            display: flex; gap: 10px;
+        }
+        .chat-input {
+            flex: 1; background: #1E1E2E; border: 1px solid #333;
+            border-radius: 25px; padding: 12px 20px; color: #fff; outline: none;
+        }
+        
+        .settings-list { padding: 20px; }
+        .setting-row {
+            background: var(--bg-secondary); padding: 18px; border-radius: 12px;
+            margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+        }
+        
+        /* Toggle */
+        .toggle-switch { position: relative; width: 50px; height: 28px; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; inset: 0; background: #333; border-radius: 34px; transition: .3s; }
+        .slider:before { position: absolute; content: ""; height: 22px; width: 22px; left: 3px; bottom: 3px; background: #fff; transition: .3s; border-radius: 50%; }
+        input:checked + .slider { background: #fff; } /* Weiß wenn an, wie im Screenshot */
+        input:checked + .slider:before { transform: translateX(22px); background: #000; }
+
+        /* --- NAV --- */
+        .nav-bar {
+            height: 80px; background: var(--bg-primary);
+            border-top: 1px solid rgba(255,255,255,0.1);
+            display: flex; justify-content: space-around; align-items: center;
+            z-index: 100; padding-bottom: 10px;
+        }
+        .nav-btn {
+            background: none; border: none; color: #666;
+            display: flex; flex-direction: column; align-items: center; gap: 4px;
+            font-size: 11px; cursor: pointer; width: 60px;
+        }
+        .nav-btn svg { width: 24px; height: 24px; }
+        .nav-btn.active { color: #fff; }
+
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="screen-container">
+        
+        <div id="home-screen" class="screen active">
+            <div id="circle" class="breathing-circle"></div>
+            
+            <button id="main-play-btn" class="play-btn">
+                <svg id="icon-play" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <svg id="icon-pause" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" style="display:none"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                <span id="play-text">Play</span>
+            </button>
+
+            <div class="chips-row">
+                <button class="chip" id="duration-chip" onclick="openTimerModal()">2 min</button>
+                <button class="chip" id="pace-chip" onclick="openPaceModal()">4:6</button>
+            </div>
+
+            <div id="timer-ui" class="timer-display">
+                <h2 id="countdown">2:00</h2>
+                <p id="phase-label">Einatmen</p>
+            </div>
+        </div>
+
+        <div id="chat-screen" class="screen">
+            <div class="header"><h1>Chat</h1></div>
+            <div id="chat-list" class="msg-list">
+                <div class="msg ai">Could you help me reducing my stresslevel?</div>
+                <div class="msg user">Hallo Kalle,<br>Einige großartige Atemmethoden zur Stressreduzierung sind:<br>- 3:4:2<br>- 4:6 Atem-Methoden.</div>
+            </div>
+            <div class="chat-input-area">
+                <input type="text" id="chat-input" class="chat-input" placeholder="Message...">
+                <button onclick="sendMessage()" style="background:none; border:none; color:white; font-size:20px;">➤</button>
+            </div>
+        </div>
+
+        <div id="user-screen" class="screen">
+            <div class="header"><h1>Username</h1></div>
+            <div class="settings-list">
+                <div class="setting-row">
+                    <span>Dark Mode</span>
+                    <label class="toggle-switch">
+                        <input type="checkbox" id="theme-toggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-row"><span>Benachrichtigungen</span><span style="color:#666">›</span></div>
+                <div class="setting-row"><span>Account-Info</span><span style="color:#666">›</span></div>
+                <div class="setting-row"><span>Datenschutz</span><span style="color:#666">›</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="timer-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-handle"></div>
+            <div class="modal-title">Set the timer</div>
+            
+            <div class="pickers-wrapper">
+                <div class="picker-highlight"></div>
+                <div class="wheel-col" id="timer-wheel"></div>
+            </div>
+            <div style="font-size:14px; color:#888; margin-bottom:10px;">minutes</div>
+            <div class="modal-instruction">Choose duration of the practice</div>
+
+            <button class="save-btn" onclick="saveTimer()">Save</button>
+            <button class="cancel-btn" onclick="closeModal('timer-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <div id="pace-modal" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-handle"></div>
+            <div class="modal-title">Set the pace</div>
+            
+            <div class="pace-tabs">
+                <button class="tab-btn active" onclick="setPaceMode(2, this)">-:-</button>
+                <button class="tab-btn" onclick="setPaceMode(3, this)">-:-:-</button>
+                <button class="tab-btn" onclick="setPaceMode(4, this)">-:-:-:-</button>
+            </div>
+
+            <div class="pickers-wrapper">
+                <div class="picker-highlight"></div>
+                <div class="wheel-col" id="col-1"></div>
+                <div class="wheel-col" id="col-2"></div>
+                <div class="wheel-col" id="col-3" style="display:none"></div>
+                <div class="wheel-col" id="col-4" style="display:none"></div>
+            </div>
+
+            <div class="modal-instruction" id="pace-desc">Inhale & exhale duration in seconds</div>
+
+            <button class="save-btn" onclick="savePace()">Save</button>
+            <button class="cancel-btn" onclick="closeModal('pace-modal')">Cancel</button>
+        </div>
+    </div>
+
+    <nav class="nav-bar">
+        <button class="nav-btn active" onclick="nav('home', this)">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>Home
+        </button>
+        <button class="nav-btn" onclick="nav('chat', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>Chat
+        </button>
+        <button class="nav-btn" onclick="nav('user', this)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>User
+        </button>
+    </nav>
+
+    <script>
+        // === STATE ===
+        let state = {
+            isPlaying: false,
+            duration: 2, // Minuten
+            mode: 2, // 2, 3, oder 4 Phasen
+            inhale: 4,
+            hold1: 0,
+            exhale: 6,
+            hold2: 0,
+            timeLeft: 120,
+            timerInterval: null,
+            animFrame: null
+        };
+
+        // Elemente
+        const els = {
+            home: document.getElementById('home-screen'),
+            chat: document.getElementById('chat-screen'),
+            user: document.getElementById('user-screen'),
+            circle: document.getElementById('circle'),
+            playBtn: document.getElementById('main-play-btn'),
+            playText: document.getElementById('play-text'),
+            playIcon: document.getElementById('icon-play'),
+            pauseIcon: document.getElementById('icon-pause'),
+            timerUI: document.getElementById('timer-ui'),
+            countdown: document.getElementById('countdown'),
+            phaseLbl: document.getElementById('phase-label'),
+            durChip: document.getElementById('duration-chip'),
+            paceChip: document.getElementById('pace-chip')
+        };
+
+        // --- NAVIGATION ---
+        function nav(screen, btn) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screen+'-screen').classList.add('active');
+            
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            if(btn) btn.classList.add('active');
+
+            if(screen !== 'home' && state.isPlaying) togglePlay();
+        }
+
+        // --- TIMER LOGIC ---
+        els.playBtn.addEventListener('click', togglePlay);
+
+        function togglePlay() {
+            state.isPlaying = !state.isPlaying;
+            
+            if(state.isPlaying) {
+                // UI Update
+                els.playText.textContent = "Pause";
+                els.playIcon.style.display = "none";
+                els.pauseIcon.style.display = "block";
+                els.timerUI.classList.add('visible');
+
+                // Timer Loop
+                state.timerInterval = setInterval(() => {
+                    state.timeLeft--;
+                    let m = Math.floor(state.timeLeft / 60);
+                    let s = state.timeLeft % 60;
+                    els.countdown.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+                    if(state.timeLeft <= 0) togglePlay();
+                }, 1000);
+
+                // Animation
+                els.circle.style.transition = "none";
+                runAnimation();
+
+            } else {
+                // Stop
+                els.playText.textContent = "Play";
+                els.playIcon.style.display = "block";
+                els.pauseIcon.style.display = "none";
+                els.timerUI.classList.remove('visible');
+                
+                clearInterval(state.timerInterval);
+                cancelAnimationFrame(state.animFrame);
+                
+                els.circle.style.transition = "transform 0.5s ease-out";
+                els.circle.style.transform = "scale(1)";
+            }
+        }
+
+        function runAnimation() {
+            if(!state.isPlaying) return;
+            
+            const totalCycle = (state.inhale + state.hold1 + state.exhale + state.hold2) * 1000;
+            const now = Date.now() % totalCycle;
+            
+            let scale = 1;
+            let text = "";
+            
+            // Berechne Phasen
+            let t1 = state.inhale * 1000;
+            let t2 = t1 + state.hold1 * 1000;
+            let t3 = t2 + state.exhale * 1000;
+
+            if (now < t1) {
+                // Einatmen
+                text = "Einatmen";
+                let p = now / t1;
+                scale = 1 + (0.5 * Math.sin(p * Math.PI / 2));
+            } else if (now < t2) {
+                // Halten (voll)
+                text = "Halten";
+                scale = 1.5;
+            } else if (now < t3) {
+                // Ausatmen
+                text = "Ausatmen";
+                let p = (now - t2) / (state.exhale * 1000);
+                scale = 1.5 - (0.5 * Math.sin(p * Math.PI / 2));
+            } else {
+                // Halten (leer)
+                text = "Halten";
+                scale = 1;
+            }
+
+            els.phaseLbl.textContent = text;
+            els.circle.style.transform = `scale(${scale})`;
+            state.animFrame = requestAnimationFrame(runAnimation);
+        }
+
+        // --- PICKER GENERATOR (Das Rad) ---
+        function createWheel(elementId, range, selected) {
+            const el = document.getElementById(elementId);
+            el.innerHTML = "";
+            // Padding oben/unten für Zentrierung
+            // Wir nutzen einfaches HTML click-to-select für Stabilität
+            for(let i = 0; i <= range; i++) {
+                if(i===0 && elementId === 'timer-wheel') continue; // Keine 0 Minuten
+                
+                const div = document.createElement('div');
+                div.className = `wheel-item ${i === selected ? 'selected' : ''}`;
+                div.textContent = i;
+                div.onclick = function() {
+                    // Visuelle Auswahl
+                    el.querySelectorAll('.wheel-item').forEach(x => x.classList.remove('selected'));
+                    div.classList.add('selected');
+                    // Scroll smooth to center (simuliert)
+                    div.scrollIntoView({behavior: "smooth", block: "center"});
+                };
+                el.appendChild(div);
+            }
+            // Auto scroll to selected initial
+            setTimeout(() => {
+                const sel = el.querySelector('.selected');
+                if(sel) sel.scrollIntoView({block: "center"});
+            }, 100);
+        }
+
+        function getSelectedValue(elementId) {
+            const sel = document.getElementById(elementId).querySelector('.selected');
+            return sel ? parseInt(sel.textContent) : 0;
+        }
+
+        // --- MODAL LOGIK ---
+        // Timer Modal
+        function openTimerModal() {
+            createWheel('timer-wheel', 60, state.duration);
+            document.getElementById('timer-modal').classList.add('open');
+        }
+
+        function saveTimer() {
+            state.duration = getSelectedValue('timer-wheel');
+            state.timeLeft = state.duration * 60;
+            els.durChip.textContent = `${state.duration} min`;
+            els.countdown.textContent = `${state.duration}:00`;
+            closeModal('timer-modal');
+        }
+
+        // Pace Modal
+        function openPaceModal() {
+            // Tabs reset
+            setPaceMode(state.mode, null); 
+            document.getElementById('pace-modal').classList.add('open');
+        }
+
+        function setPaceMode(mode, btn) {
+            // Tabs UI
+            if(btn) {
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+            } else {
+                // Initiale Tab Auswahl basierend auf State
+                const tabs = document.querySelectorAll('.tab-btn');
+                tabs.forEach(t => t.classList.remove('active'));
+                tabs[mode-2].classList.add('active');
+            }
+
+            // Columns visibility
+            const c3 = document.getElementById('col-3');
+            const c4 = document.getElementById('col-4');
+            const desc = document.getElementById('pace-desc');
+
+            createWheel('col-1', 10, state.inhale);
+            createWheel('col-2', 10, state.exhale); // Standardmäßig Col 2 ist Exhale in Mode 2
+
+            if (mode === 2) {
+                c3.style.display = 'none';
+                c4.style.display = 'none';
+                desc.textContent = "Inhale & exhale duration";
+                // In Mode 2: Col 1 = Inhale, Col 2 = Exhale
+            } else if (mode === 3) {
+                c3.style.display = 'block';
+                c4.style.display = 'none';
+                desc.textContent = "Inhale, hold & exhale duration";
+                // In Mode 3: Col 2 wird Hold, Col 3 wird Exhale
+                createWheel('col-2', 10, state.hold1 || 3); 
+                createWheel('col-3', 10, state.exhale);
+            } else {
+                c3.style.display = 'block';
+                c4.style.display = 'block';
+                desc.textContent = "Inhale, hold, exhale & hold duration";
+                createWheel('col-2', 10, state.hold1 || 3);
+                createWheel('col-3', 10, state.exhale);
+                createWheel('col-4', 10, state.hold2 || 3);
+            }
+        }
+
+        function savePace() {
+            // Finde aktiven Modus basierend auf sichtbaren Spalten
+            const c3 = document.getElementById('col-3');
+            const c4 = document.getElementById('col-4');
+            
+            state.inhale = getSelectedValue('col-1');
+            
+            if (c4.style.display === 'block') {
+                // 4 Phase
+                state.mode = 4;
+                state.hold1 = getSelectedValue('col-2');
+                state.exhale = getSelectedValue('col-3');
+                state.hold2 = getSelectedValue('col-4');
+                els.paceChip.textContent = `${state.inhale}:${state.hold1}:${state.exhale}:${state.hold2}`;
+            } else if (c3.style.display === 'block') {
+                // 3 Phase
+                state.mode = 3;
+                state.hold1 = getSelectedValue('col-2');
+                state.exhale = getSelectedValue('col-3');
+                state.hold2 = 0;
+                els.paceChip.textContent = `${state.inhale}:${state.hold1}:${state.exhale}`;
+            } else {
+                // 2 Phase
+                state.mode = 2;
+                state.hold1 = 0;
+                state.exhale = getSelectedValue('col-2');
+                state.hold2 = 0;
+                els.paceChip.textContent = `${state.inhale}:${state.exhale}`;
+            }
+            
+            closeModal('pace-modal');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('open');
+        }
+
+        // Chat & Theme
+        function sendMessage() {
+            const inp = document.getElementById('chat-input');
+            const list = document.getElementById('chat-list');
+            if(!inp.value.trim()) return;
+            
+            list.innerHTML += `<div class="msg user">${inp.value}</div>`;
+            inp.value = "";
+            list.scrollTop = list.scrollHeight;
+            
+            setTimeout(() => {
+                list.innerHTML += `<div class="msg ai">Interessant! Konzentriere dich weiter auf deinen Atem.</div>`;
+                list.scrollTop = list.scrollHeight;
+            }, 1000);
+        }
+        
+        document.getElementById('chat-input').addEventListener('keypress', e => { if(e.key === 'Enter') sendMessage() });
+
+        document.getElementById('theme-toggle').addEventListener('change', e => {
+            document.body.classList.toggle('light-mode', !e.target.checked);
+        });
+
+    </script>
+</body>
+</html>
